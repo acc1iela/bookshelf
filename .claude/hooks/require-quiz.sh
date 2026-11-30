@@ -1,12 +1,25 @@
 #!/usr/bin/env bash
 # PreToolUse hook: 理解度テスト（/pr-quiz）に合格していない HEAD では `gh pr create` を止める。
 # 合格記録は .quiz/passed-<HEAD の SHA>。コミットを追加すると SHA が変わるので、記録は無効になる。
+# .quiz/ は .gitignore に入れてある。記録をコミットすると HEAD の SHA が変わり、その記録自体が無効になるため。
+#
+# 終了コードの意味（Claude Code の PreToolUse hook の仕様）:
+#   0       … 許可。ツールはそのまま実行される
+#   2       … ブロック。ツールは実行されず、stderr の内容が Claude に渡される
+#   それ以外 … 「hook 自体のエラー」扱い。ツールは実行されてしまう（ブロックしない）
+# 止めたいときは、必ず `exit 2` を使うこと。`exit 1` では止まらない。
+#
+# 注意: `set -e` で途中のコマンド（jq など）が失敗すると、終了コードは 2 以外になる。
+# その場合、PR 作成はブロックされずに通ってしまう。
 set -euo pipefail
 
 input=$(cat)
 cmd=$(jq -r '.tool_input.command // ""' <<<"$input")
 
-# `gh pr create` を含まないコマンドは素通しする
+# `gh pr create` を含まないコマンドは素通しする。
+# hook は Bash ツールの実行前に、コマンド文字列「全体」に対して1回だけ動く。
+# - `git push && gh pr create` のような連結コマンドは、全体が止まる（push も実行されない）。
+# - コマンドの意味ではなく文字列でマッチするので、この文字列を含む echo や heredoc も止まる（誤検知）。
 if ! grep -Eq '(^|[^[:alnum:]_-])gh[[:space:]]+pr[[:space:]]+create' <<<"$cmd"; then
   exit 0
 fi
