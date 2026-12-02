@@ -3,12 +3,16 @@ import { HTTPException } from 'hono/http-exception';
 import type { Db } from './db/client';
 import { problem } from './lib/problem';
 import { booksRoute } from './routes/books';
+import { readingsRoute } from './routes/readings';
 
 /**
  * DB を引数で受け取るファクトリにしておくと、テストで `:memory:` の DB を差し込める。
  */
 export function createApp(db: Db) {
-  const app = new Hono().basePath('/api').route('/books', booksRoute(db));
+  const app = new Hono()
+    .basePath('/api')
+    .route('/books', booksRoute(db))
+    .route('/readings', readingsRoute(db));
 
   app.notFound((c) => problem(c, { type: 'not-found', title: 'Not Found', status: 404 }));
 

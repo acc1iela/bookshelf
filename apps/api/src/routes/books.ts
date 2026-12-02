@@ -1,9 +1,15 @@
-import { createBookSchema, listBooksQuerySchema, updateBookSchema } from '@bookshelf/schema';
+import {
+  createBookSchema,
+  createReadingSchema,
+  listBooksQuerySchema,
+  updateBookSchema,
+} from '@bookshelf/schema';
 import { zValidator } from '@hono/zod-validator';
 import { type Context, Hono } from 'hono';
 import type { Db } from '../db/client';
 import { problem, validationHook } from '../lib/problem';
 import { createBook, deleteBook, getBook, listBooks, updateBook } from '../repositories/books';
+import { createReading } from '../repositories/readings';
 
 const bookNotFound = (c: Context) =>
   problem(c, { type: 'not-found', title: 'Book not found', status: 404 });
@@ -44,5 +50,12 @@ export function booksRoute(db: Db) {
       // 決定（docs/api.md）: 2回目の DELETE は 404。冪等性は「状態が変わらないこと」で満たす
       if (!deleteBook(db, c.req.param('id'))) return bookNotFound(c);
       return c.body(null, 204);
+    })
+    .post('/:id/readings', zValidator('json', createReadingSchema, validationHook), (c) => {
+      // NOTE: body の検証が先に走るので、存在しない本に不正な body を送ると 404 ではなく 422 になる
+      const result = createReading(db, c.req.param('id'), c.req.valid('json'));
+      if (!result.ok) return bookNotFound(c);
+      c.header('Location', `/api/readings/${result.reading.id}`);
+      return c.json(result.reading, 201);
     });
 }

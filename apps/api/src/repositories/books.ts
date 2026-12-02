@@ -4,18 +4,16 @@ import type {
   BookList,
   CreateBook,
   ListBooksQuery,
-  Reading,
   ReadingStatus,
   UpdateBook,
 } from '@bookshelf/schema';
 import { type SQL, and, desc, eq, getTableColumns, getTableName, lt, sql } from 'drizzle-orm';
 import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
-import { monotonicFactory } from 'ulidx';
 import type { Db } from '../db/client';
 import { books, readings } from '../db/schema';
-
-// 同じミリ秒内に複数生成しても単調増加する ULID。id 順 = 作成順を保証する
-const ulid = monotonicFactory();
+import { ulid } from '../lib/id';
+import { hasSqliteCode } from '../lib/sqlite-errors';
+import { toReading } from './readings';
 
 /**
  * `"table"."column"` の形で必ずテーブル名付きで出力する。
@@ -55,20 +53,6 @@ function toBook(row: typeof books.$inferSelect): Book {
     publishedOn: row.publishedOn,
     pageCount: row.pageCount,
     coverUrl: row.coverUrl,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-  };
-}
-
-function toReading(row: typeof readings.$inferSelect): Reading {
-  return {
-    id: row.id,
-    bookId: row.bookId,
-    status: row.status,
-    startedOn: row.startedOn,
-    finishedOn: row.finishedOn,
-    rating: row.rating,
-    note: row.note,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -173,12 +157,4 @@ export function deleteBook(db: Db, id: string): boolean {
   return result.changes > 0;
 }
 
-/** better-sqlite3 の一意制約エラーか（Drizzle がラップしている場合は cause を辿る） */
-function isUniqueViolation(err: unknown): boolean {
-  let current: unknown = err;
-  while (current instanceof Error) {
-    if ('code' in current && current.code === 'SQLITE_CONSTRAINT_UNIQUE') return true;
-    current = current.cause;
-  }
-  return false;
-}
+const isUniqueViolation = (err: unknown) => hasSqliteCode(err, 'SQLITE_CONSTRAINT_UNIQUE');

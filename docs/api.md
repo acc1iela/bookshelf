@@ -168,10 +168,20 @@ ORDER BY COALESCE(started_on, date(created_at)) DESC, created_at DESC
 | メソッド | パス                  | 説明           | 成功 | 主なエラー |
 | -------- | --------------------- | -------------- | ---- | ---------- |
 | `POST`   | `/books/:id/readings` | 読書記録を追加 | 201  | 404, 422   |
+| `GET`    | `/readings/:id`       | 読書記録の詳細 | 200  | 404        |
 | `PATCH`  | `/readings/:id`       | 読書記録を更新 | 200  | 404, 422   |
 | `DELETE` | `/readings/:id`       | 読書記録を削除 | 204  | 404        |
 
 - 作成は親（Book）の下にネストし、作成後の操作はフラットなパスにする。ID がわかればそれだけで一意に特定できるので、深いネストは避ける。
+- `GET /readings/:id` は、POST の 201 で返す `Location` ヘッダーが、実際に取得できる URL を指すようにするために用意した。
+
+### ✅ 決定: PATCH の整合性ルールは「既存の値 + 送られた値」で判定する
+
+- `PATCH /readings/:id { "finishedOn": null }` は、body だけ見れば正しい。しかし既存の status が `done` なら「読了なのに読了日がない」状態になる。
+- そのため、Zod では値の形だけを検証し、複数フィールドのルールは repository で「読む → マージ → 検証 → 書く」を1トランザクションで行う。
+- ルールの判定関数（`readingRuleViolations`）は POST と PATCH で共有する。片方だけ直してルールがずれる事故を防ぐ。
+- `rating` 付きの `done` を `reading` に戻すときは、`rating: null` も一緒に送る必要がある（暗黙に消さない）。
+- 存在しない本への POST は、事前に SELECT せず外部キー制約の違反を 404 に翻訳する。ただし body の検証が先に走るので、不正な body なら 422 が優先される。
 
 ### Stats
 
