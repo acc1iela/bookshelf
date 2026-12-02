@@ -78,4 +78,5 @@ printf 'date: %s\nbranch: %s\nscore: %s/%s\n' "$(date +%F)" "$(git branch --show
 ```
 
 - ❌ の論点は、PR 本文の「🎓 深掘り候補」に入れるよう提案する。
-- `docs/quiz-log.md` を更新したらコミットが増え、HEAD の SHA が変わってしまう。だから、quiz-log は**このブランチにはコミットしない**。作業ツリーに置いたままにするか、次のブランチでまとめてコミットするようユーザーに伝える。
+- `docs/quiz-log.md` は**ローカル専用の記録で、コミットしない**（個人の理解度の記録なので公開しない）。コミットを促したり、PR 本文に「コミットする」と書いたりしない。
+  - `.git/info/exclude` でコミット対象から外してある。`git check-ignore -q docs/quiz-log.md` が失敗したら（新しく clone した環境など）、`.git/info/exclude` に `docs/quiz-log.md` を追記する。`.gitignore` には書かない（このファイルの存在自体を公開しないため）。
