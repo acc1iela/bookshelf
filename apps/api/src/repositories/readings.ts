@@ -64,6 +64,10 @@ export type UpdateReadingResult =
  * 例: `{"finishedOn": null}` は、既存の status が done なら「done なのに読了日がない」違反になる。
  * そのため「既存の行を読む → 送られた値をマージ → 検証 → 書き込む」を1つのトランザクションで行う。
  * 読んでから書くまでの間に別の更新が割り込むと、検証に使った値が古くなるため。
+ *
+ * `immediate` で始めて、最初の SELECT の時点で書き込みロックを取る。既定の deferred だと
+ * SELECT 後に別の接続が書き込んだとき、UPDATE が SQLITE_BUSY_SNAPSHOT で失敗して 500 になる
+ * （待っても解消しない）。immediate なら BEGIN の時点で busy timeout まで待てる。
  */
 export function updateReading(db: Db, id: string, input: UpdateReading): UpdateReadingResult {
   return db.transaction((tx): UpdateReadingResult => {
@@ -78,7 +82,7 @@ export function updateReading(db: Db, id: string, input: UpdateReading): UpdateR
     const row = tx.update(readings).set(input).where(eq(readings.id, id)).returning().get();
     if (!row) throw new Error(`Reading ${id} disappeared inside the transaction`);
     return { ok: true, reading: toReading(row) };
-  });
+  }, { behavior: 'immediate' });
 }
 
 /** @returns 削除したら true、存在しなければ false */
