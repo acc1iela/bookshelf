@@ -101,6 +101,73 @@ export type Reading = {
   updatedAt: string;
 };
 
+/** Reading の各フィールドの「値としての」ルール。Book と同じく default は持たせない */
+const readingFields = {
+  status: readingStatusSchema,
+  startedOn: dateOnly.nullable(),
+  finishedOn: dateOnly.nullable(),
+  rating: z.int().min(1).max(5).nullable(),
+  note: z.string().max(10_000).nullable(),
+};
+
+/** 複数フィールドにまたがるルールの判定に必要な項目 */
+export type ReadingRuleTarget = Pick<Reading, 'status' | 'startedOn' | 'finishedOn' | 'rating'>;
+
+const RATABLE_STATUSES: readonly ReadingStatus[] = ['done', 'abandoned'];
+
+/**
+ * 複数フィールドにまたがる整合性ルール（docs/api.md「整合性ルール」）。
+ * POST では Zod から、PATCH では「既存の値 + 送られた値」をマージした結果に対して呼ぶ。
+ * 判定を1か所にまとめて、POST と PATCH でルールがずれないようにする。
+ */
+export function readingRuleViolations(r: ReadingRuleTarget): { path: string; message: string }[] {
+  const violations: { path: string; message: string }[] = [];
+
+  // YYYY-MM-DD は桁数が固定なので、文字列の大小比較がそのまま日付の前後になる
+  if (r.startedOn !== null && r.finishedOn !== null && r.finishedOn < r.startedOn) {
+    violations.push({ path: 'finishedOn', message: 'must be on or after startedOn' });
+  }
+  if (r.status === 'done' && r.finishedOn === null) {
+    violations.push({ path: 'finishedOn', message: 'is required when status is "done"' });
+  }
+  if (r.rating !== null && !RATABLE_STATUSES.includes(r.status)) {
+    violations.push({
+      path: 'rating',
+      message: 'can only be set when status is "done" or "abandoned"',
+    });
+  }
+  return violations;
+}
+
+/** POST /api/books/:id/readings のリクエストボディ。省略された項目は null で埋める */
+export const createReadingSchema = z
+  .object({
+    status: readingFields.status,
+    startedOn: readingFields.startedOn.default(null),
+    finishedOn: readingFields.finishedOn.default(null),
+    rating: readingFields.rating.default(null),
+    note: readingFields.note.default(null),
+  })
+  .superRefine((body, ctx) => {
+    for (const v of readingRuleViolations(body)) {
+      ctx.addIssue({ code: 'custom', path: [v.path], message: v.message });
+    }
+  });
+export type CreateReading = z.output<typeof createReadingSchema>;
+
+/**
+ * PATCH /api/readings/:id のリクエストボディ（Book と同じ JSON Merge Patch 風）。
+ * ここでは「値として正しいか」だけを見る。複数フィールドのルールは、既存の値とマージしないと
+ * 判定できない（例: `{"finishedOn": null}` は、既存の status が done なら違反）ので、repository で検証する。
+ */
+export const updateReadingSchema = z
+  .object(readingFields)
+  .partial()
+  .refine((body) => Object.keys(body).length > 0, {
+    message: 'at least one known field is required',
+  });
+export type UpdateReading = z.output<typeof updateReadingSchema>;
+
 /** GET /api/books/:id のレスポンス。readings は新しい順 */
 export type BookDetail = Book & { currentStatus: ReadingStatus | null; readings: Reading[] };
 
