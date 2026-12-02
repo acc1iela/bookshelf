@@ -31,6 +31,13 @@ if ! sha=$(git -C "$root" rev-parse HEAD 2>/dev/null); then
   exit 2
 fi
 
+# apps/ と packages/（プロダクトのコード）に変更がない PR は、テストを免除する。
+# このテストの目的は API / DB の理解を確かめることで、ツール・docs・CI だけの変更は対象外。
+# main が見つからないなど diff 自体が失敗したときは「変更あり」と同じ扱いになり、テストを要求する（安全側）。
+if git -C "$root" diff --quiet main...HEAD -- apps/ packages/ 2>/dev/null; then
+  exit 0
+fi
+
 if [[ -f "$root/.quiz/passed-$sha" ]]; then
   exit 0
 fi

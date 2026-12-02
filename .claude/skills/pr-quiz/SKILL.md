@@ -15,6 +15,7 @@ description: PR を作る前に、ブランチの差分について理解度テ�
 - `git status --porcelain -- . ':!docs/quiz-log.md'` が空でなければ、テストを始めない（quiz-log は手順6の理由でコミットされないまま残ることがあるので、確認の対象から外す）。合格記録は HEAD の SHA に結びつくので、コミットされていない変更はテストの対象外になってしまう。先にコミットするよう伝える。
 - 差分を確認する：`git diff main...HEAD` と `git log --oneline main..HEAD`。
 - 差分が空なら、テストを始めずに終了する。
+- `git diff --quiet main...HEAD -- apps/ packages/` が成功する（プロダクトのコードに変更がない）なら、テストは免除されると伝えて終了する。hook も同じ条件で PR 作成を通す。`.claude/`・`docs/`・CI だけの変更で、git やツールの細部を問う問題は出さない。
 
 ### 1. 出題数を決める
 - 問題の数は、論点がいくつあるかで決める（差分の行数では決めない）
@@ -78,4 +79,5 @@ printf 'date: %s\nbranch: %s\nscore: %s/%s\n' "$(date +%F)" "$(git branch --show
 ```
 
 - ❌ の論点は、PR 本文の「🎓 深掘り候補」に入れるよう提案する。
-- `docs/quiz-log.md` を更新したらコミットが増え、HEAD の SHA が変わってしまう。だから、quiz-log は**このブランチにはコミットしない**。作業ツリーに置いたままにするか、次のブランチでまとめてコミットするようユーザーに伝える。
+- `docs/quiz-log.md` は**ローカル専用の記録で、コミットしない**（個人の理解度の記録なので公開しない）。コミットを促したり、PR 本文に「コミットする」と書いたりしない。
+  - `.git/info/exclude` でコミット対象から外してある。`git check-ignore -q docs/quiz-log.md` が失敗したら（新しく clone した環境など）、`.git/info/exclude` に `docs/quiz-log.md` を追記する（このリポジトリの持ち主の個人設定なので、`.gitignore` ではなく exclude に置いている）。
