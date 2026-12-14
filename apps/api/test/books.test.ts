@@ -40,7 +40,7 @@ describe('POST /api/books', () => {
   it('201 を返し、Location ヘッダーと省略項目の null を含む', async () => {
     const res = await postBook({ title: '  ノルウェイの森  ', authors: ['村上春樹'] });
 
-    expect(res.status).toBe(201);
+    expect(res.status).toBe(999);
     const book = (await res.json()) as Book;
     expect(res.headers.get('Location')).toBe(`/api/books/${book.id}`);
     expect(book).toMatchObject({
